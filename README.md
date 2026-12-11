@@ -15,15 +15,25 @@ npm start
 
 `npm start` inicia la captura local y el túnel de descargas con datos móviles. Mantén el proceso abierto; al reiniciarlo hay que usar QR nuevos.
 
-Abre **http://localhost:3000** en la laptop y permite el acceso a la cámara. Selecciona la Logitech si no se elige automáticamente. Usa el botón «Pantalla completa» para ocultar la interfaz del navegador. No abras el archivo HTML directamente ni la IP de red para operar la cámara: el navegador requiere localhost o HTTPS.
+Abre **http://localhost:3000** en la laptop y permite el acceso a la cámara. La interfaz muestra únicamente el marco y controles pequeños con iconos en la esquina inferior derecha: captura manual, pausa automática, selección de cámara y pantalla completa. Si necesitas elegir la Logitech, abre el menú de ajustes. El resultado muestra la foto, la indicación «Descarga tu foto con el QR» en Sewstain y una barra debajo del QR que se vacía en 15 segundos; la página de descarga también usa un icono. Los controles conservan nombres accesibles y los avisos se anuncian a lectores de pantalla. No abras el archivo HTML directamente ni la IP de red para operar la cámara: el navegador requiere localhost o HTTPS.
+
+La cuenta regresiva muestra números negros con borde blanco y fondo transparente con **Sacra Spina**, conservando visible la cámara y el marco. La fuente se carga mediante la URL `/fonts/SacraSpina-Regular.ttf`, enlazada con `@font-face` y precargada en el HTML; no depende de fuentes instaladas ni de servicios externos. El archivo y su licencia están en `public/fonts`.
 
 Al tomar la foto, el servidor confirma la escritura en `storage/photos/<identificador>.jpg` antes de mostrar el resultado. El nombre contiene 16 bytes criptográficamente aleatorios (128 bits). Las fotos se mantienen al reiniciar y no se incluyen en Git. Si falla el guardado, la captura permanece en memoria mientras la página siga abierta, con un botón para reintentar. Una interrupción justo después de guardar puede producir otra copia al reintentar.
 
-La vista previa y la foto están en espejo. La vista previa llena la pantalla con `object-fit: cover`; el JPEG guarda el encuadre completo y la resolución que entregue la webcam, por lo que puede incluir bordes no visibles en una pantalla con otra proporción. Al pulsar «Tomar foto», la pantalla permanece completamente blanca durante al menos dos segundos para iluminar y permitir que la webcam ajuste su exposición. La captura usa un fotograma nuevo mientras la pantalla sigue blanca; después se restaura la vista previa. Activa pantalla completa y ajusta manualmente el brillo del monitor para aprovechar su iluminación. El resultado depende del brillo, la distancia y la luz del lugar.
+La vista previa y el JPEG usan el marco vertical de rosas en **1080 × 1920**. La cámara se recorta al centro para llenar ese formato, con el mismo encuadre en la vista previa y la foto guardada. Solo la cámara está en espejo: el diseño y el texto del marco conservan su orientación. El PNG transparente está en `public/frames/marco-rosas.png`, exportado del PSD proporcionado; se incorpora al JPEG antes de guardarlo, de modo que también aparece en la descarga por QR. La detección de presencia usa el encuadre vertical visible.
+
+Al pulsar «Tomar foto», la pantalla se ilumina de blanco durante un segundo para permitir que la webcam ajuste su exposición. El control de pausa sigue accesible durante la iluminación. La captura usa un fotograma nuevo mientras la pantalla sigue blanca; después se restaura la vista previa. Activa pantalla completa y ajusta manualmente el brillo del monitor para aprovechar su iluminación. El resultado depende del brillo, la distancia y la luz del lugar.
+
+## Pausar las fotos automáticas
+
+El control de pausa automática está junto a los demás iconos y también en la pantalla del QR. Mientras esté activo, el icono cambia a reanudar, se detiene la detección para capturar automáticamente y se cancela cualquier cuenta o iluminación automática en curso. La cámara sigue mostrando imagen y el botón de captura permite tomar fotos manualmente, con iluminación, marco, guardado y QR. Después de cada foto manual, la captura automática sigue pausada. También puedes tomar otra foto y reintentar un guardado fallido durante la pausa. Una captura manual en curso termina aunque actives la pausa; los QR y descargas existentes siguen funcionando.
+
+Pulsa «Reanudar automático» para volver a empezar con una detección y cuenta nuevas; no continúa la cuenta que se canceló. La pausa dura hasta reanudar o recargar la página.
 
 ## Captura automática
 
-La cámara permanece en «EN ESPERA» hasta detectar al menos un rostro cercano en la zona central. Tras un segundo de presencia, muestra 3, 2, 1 y activa la pantalla blanca durante al menos dos segundos antes de capturar. Si la persona se va durante la cuenta, se cancela; pérdidas de detección de hasta 700 ms se toleran. También se comprueba la presencia al terminar la iluminación. El botón «Tomar foto» sigue disponible para disparar manualmente.
+La cámara permanece en «EN ESPERA» hasta detectar al menos un rostro cercano en la zona central. Tras un segundo de presencia, muestra 3, 2, 1 y activa la pantalla blanca durante un segundo antes de capturar. Si la persona se va durante la cuenta, se cancela; pérdidas de detección de hasta 700 ms se toleran. También se comprueba la presencia al terminar la iluminación. El botón «Tomar foto» sigue disponible para disparar manualmente.
 
 El resultado y el QR permanecen 15 segundos, y luego se vuelve al inicio automáticamente, sin necesidad de pulsar botones. El cierre de esta pantalla no elimina la foto guardada ni invalida su enlace. Al terminar ese tiempo, cerrar el resultado o pulsar «Tomar otra foto», se permite otro ciclo sin salir del encuadre: si la persona sigue enfrente durante un segundo, comienza una nueva cuenta 3, 2, 1. Si no hay nadie, permanece en espera. El análisis se pausa al ocultar la pestaña o mientras se muestra el QR; nunca se vuelve a disparar durante el guardado o si hay una captura pendiente de reintento.
 
@@ -76,5 +86,8 @@ npm test
 La prueba de arranque online verifica ambos servidores y su cierre usando un cliente simulado, sin crear túneles reales. Las pruebas de presencia comprueban espera, estabilidad, cuenta regresiva, cancelación, pérdidas breves, bloqueo de repeticiones y rearme. La prueba del servidor comprueba escritura real, nombres diferentes, lectura idéntica desde disco, descarga, decodificación del QR, rutas inexistentes, ausencia de listado y rechazo de imágenes inválidas y cargas desde otra web. También verifica el QR HTTPS, descarga pública desde disco y bloqueo de la API y del panel en el servidor público. Usa una carpeta temporal, sin fotos de la webcam.
 
 Prueba manual con hardware: permitir cámara, seleccionar Logitech, dejar el encuadre vacío, entrar y comprobar la cuenta, salir antes de terminar para cancelar, volver a entrar y capturar; comprobar que no se repite mientras el QR esté visible y que, al cerrarlo o transcurrir 15 segundos, se puede tomar otra foto sin salir del encuadre. Además, comprobar el JPEG en `storage/photos`, escanear desde otro teléfono y descargar. Desconectar la webcam para comprobar el aviso y reconectarla usando «Activar cámara».
-# bodega-photobooth
-# bodega-photobooth
+
+## Siguientes pasos
+
+- Cambiar los marcos de las fotos.
+- Agregar elementos y efectos visuales a la experiencia del photobooth.

@@ -1,12 +1,15 @@
-import { PresenceTrigger, hasNearbyFace } from './presence.js';
+import { PresenceTrigger } from './presence.js';
+import { drawFramedPhoto, hasNearbyFaceInFrame } from './photo-frame.js';
 
 const $ = id => document.getElementById(id);
 const video = $('camera');
-const SCREEN_LIGHT_DURATION_MS = 2000;
+const SCREEN_LIGHT_DURATION_MS = 1000;
 const RESULT_DURATION_MS = 15000;
 const presence = new PresenceTrigger();
 let stream;
 let busy = false;
+let paused = false;
+let captureController;
 let switching = false;
 let pendingPhoto;
 let preferredSelected = false;
@@ -19,6 +22,49 @@ let lastFrameTime = -1;
 let lastPresenceAt = -Infinity;
 
 function message(text) { $('status').textContent = text; }
+function presenceStatus(text) { $('presence-status').textContent = paused ? 'EN PAUSA' : text; }
+function updateCaptureButton() {
+  $('capture').disabled = busy || switching || !stream?.getVideoTracks().some(t => t.readyState === 'live');
+}
+function togglePause() {
+  paused = !paused;
+  resetPresence(false);
+  if (paused && captureController) {
+    const error = new Error('Captura cancelada por pausa.');
+    error.name = 'CaptureCancelled';
+    captureController?.abort(error);
+    $('flash').classList.remove('illuminating');
+  }
+  document.body.classList.toggle('paused', paused);
+  for (const id of ['pause', 'pause-result']) {
+    const label = paused ? 'Reanudar automático' : 'Pausar automático';
+    $(id).setAttribute('aria-label', label);
+    $(id).setAttribute('title', label);
+    $(id).setAttribute('aria-pressed', String(paused));
+  }
+  updateCaptureButton();
+  renderPresence({ state: 'idle' });
+  if (pendingPhoto) message('Pulsa Reintentar guardado; conservamos la captura en memoria.');
+  else if (!stream?.getVideoTracks().some(t => t.readyState === 'live')) message('Activa la cámara para continuar.');
+  else if (!paused && detectorFailed) {
+    presenceStatus('CAPTURA MANUAL');
+    message('La detección no está disponible. Puedes usar Tomar foto.');
+  }
+}
+function waitForCapture(promise, signal) {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(value => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(value);
+    }, error => {
+      signal.removeEventListener('abort', onAbort);
+      reject(error);
+    });
+  });
+}
 function stopCamera() { stream?.getTracks().forEach(track => track.stop()); }
 function resetPresence(locked = presence.locked) {
   presence.reset({ locked });
@@ -27,12 +73,18 @@ function resetPresence(locked = presence.locked) {
   $('countdown').hidden = true;
 }
 function renderPresence(result) {
+  if (paused) {
+    $('countdown').hidden = true;
+    presenceStatus('EN PAUSA');
+    message('Las fotos automáticas están pausadas. Puedes usar Tomar foto.');
+    return;
+  }
   $('countdown').hidden = result.state !== 'countdown';
   const labels = { idle: 'EN ESPERA', settling: 'PERSONA DETECTADA', countdown: 'PREPARA TU POSE', locked: 'FOTO TOMADA' };
-  $('presence-status').textContent = labels[result.state] || 'TOMANDO FOTO';
+  presenceStatus(labels[result.state] || 'TOMANDO FOTO');
   if (result.state === 'countdown') {
     $('countdown-number').textContent = result.seconds;
-    message('Después de la cuenta, la pantalla se iluminará dos segundos.');
+    message('Después de la cuenta, la pantalla se iluminará un segundo.');
   } else if (result.state === 'idle') message('Acércate y mira a la cámara para comenzar.');
   else if (result.state === 'settling') message('Quédate enfrente. Estamos preparando tu foto.');
   else if (result.state === 'locked') message('Puedes tomar otra foto con el botón.');
@@ -40,14 +92,14 @@ function renderPresence(result) {
 async function ensureDetector() {
   if (detector) return;
   if (!detectorLoading) {
-    $('presence-status').textContent = 'PREPARANDO DETECCIÓN';
+    presenceStatus('PREPARANDO DETECCIÓN');
     detectorLoading = import('./detector.js').then(module => module.createDetector()).then(value => {
       detector = value;
       detectorFailed = false;
     }).catch(error => {
       detectorFailed = true;
       console.error('No se pudo iniciar la detección:', error);
-      $('presence-status').textContent = 'CAPTURA MANUAL';
+      presenceStatus('CAPTURA MANUAL');
       message('No se pudo cargar la detección. Puedes usar Tomar foto o recargar para reintentar.');
     }).finally(() => { detectorLoading = undefined; });
   }
@@ -55,13 +107,13 @@ async function ensureDetector() {
 }
 function detectionLoop() {
   clearTimeout(detectionTimer);
-  if (detector && !detectorFailed && !switching && !document.hidden && !$('result').open && !pendingPhoto && video.readyState >= 2 && stream?.getVideoTracks().some(t => t.readyState === 'live')) {
+  if (!paused && detector && !detectorFailed && !switching && !document.hidden && !$('result').open && !pendingPhoto && video.readyState >= 2 && stream?.getVideoTracks().some(t => t.readyState === 'live')) {
     const now = performance.now();
     if (video.currentTime !== lastFrameTime) {
       lastFrameTime = video.currentTime;
       try {
         const result = detector.detectForVideo(video, now);
-        const present = hasNearbyFace(result.detections, video.videoWidth, video.videoHeight);
+        const present = hasNearbyFaceInFrame(result.detections, video.videoWidth, video.videoHeight);
         if (present) lastPresenceAt = now;
         // Seguir detectando durante el blanco, sin iniciar otra captura.
         if (!busy) {
@@ -73,27 +125,28 @@ function detectionLoop() {
         detectorFailed = true;
         resetPresence();
         console.error('Error de detección:', error);
-        $('presence-status').textContent = 'CAPTURA MANUAL';
+        presenceStatus('CAPTURA MANUAL');
         if (!busy) message('La detección se interrumpió. Puedes tomar la foto con el botón.');
       }
     } else if (!busy && now - lastPresenceAt > 1000) {
       // Una cámara congelada no debe dejar un contador en marcha.
       resetPresence();
-      $('presence-status').textContent = 'ESPERANDO CÁMARA';
+      presenceStatus('ESPERANDO CÁMARA');
     }
   }
   detectionTimer = setTimeout(detectionLoop, 180);
 }
-async function captureWithScreenLight({ automatic }) {
+async function captureWithScreenLight({ automatic, signal }) {
+  signal.throwIfAborted();
   const flash = $('flash');
   flash.classList.add('illuminating');
   try {
-    // Esperar a que el blanco se pinte antes de contar los dos segundos.
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    await new Promise(resolve => setTimeout(resolve, SCREEN_LIGHT_DURATION_MS));
+    // Esperar a que el blanco se pinte antes de contar un segundo.
+    await waitForCapture(new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))), signal);
+    await waitForCapture(new Promise(resolve => setTimeout(resolve, SCREEN_LIGHT_DURATION_MS)), signal);
     // Capturar un fotograma nuevo mientras la pantalla todavía está blanca.
     if (typeof video.requestVideoFrameCallback === 'function') {
-      await new Promise((resolve, reject) => {
+      await waitForCapture(new Promise((resolve, reject) => {
         const callback = video.requestVideoFrameCallback(() => {
           clearTimeout(timeout);
           resolve();
@@ -102,7 +155,7 @@ async function captureWithScreenLight({ automatic }) {
           video.cancelVideoFrameCallback(callback);
           reject(new Error('La cámara dejó de enviar imagen. Vuelve a activarla.'));
         }, 2000);
-      });
+      }), signal);
     }
     if (!stream?.getVideoTracks().some(track => track.readyState === 'live') || video.readyState < 2 || !video.videoWidth) {
       throw new Error('La cámara se desconectó antes de tomar la foto.');
@@ -112,15 +165,8 @@ async function captureWithScreenLight({ automatic }) {
       error.name = 'CaptureCancelled';
       throw error;
     }
-    const canvas = document.createElement('canvas');
-    // La foto conserva el encuadre completo de la cámara, sin recortar por la pantalla.
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext('2d');
-    context.translate(canvas.width, 0);
-    context.scale(-1, 1);
-    context.drawImage(video, 0, 0);
-    return canvas;
+    signal.throwIfAborted();
+    return drawFramedPhoto(video, $('photo-frame'), $('frame-logo'));
   } finally {
     // Restaurar también si la cámara se desconecta o la captura falla.
     flash.classList.remove('illuminating');
@@ -156,18 +202,18 @@ async function startCamera(deviceId) {
     }
     stream.getVideoTracks()[0].addEventListener('ended', () => {
       resetPresence();
-      $('presence-status').textContent = 'CÁMARA DESCONECTADA';
+      presenceStatus('CÁMARA DESCONECTADA');
       $('capture').disabled = true;
       message('La cámara se desconectó. Reconéctala y vuelve a activarla.');
       $('retry').hidden = false;
     });
-    $('capture').disabled = false;
+    updateCaptureButton();
     message('Acércate y mira a la cámara para comenzar.');
   } catch (error) {
     const messages = { NotAllowedError: 'Permite el acceso a la cámara en el navegador para continuar.', NotFoundError: 'No encontramos una cámara. Conecta tu webcam y vuelve a intentar.', NotReadableError: 'No se pudo abrir la cámara. Comprueba que otra aplicación no la esté usando.' };
     message(messages[error.name] || (error.message === 'secure' ? 'Abre esta pantalla desde http://localhost:3000 o con HTTPS para usar la cámara.' : 'No se pudo iniciar la cámara. Vuelve a intentarlo.'));
     $('retry').hidden = false;
-  } finally { switching = false; }
+  } finally { switching = false; updateCaptureButton(); }
   if (stream?.getVideoTracks().some(t => t.readyState === 'live')) {
     await ensureDetector();
     detectionLoop();
@@ -190,15 +236,16 @@ async function uploadPhoto() {
   const until = performance.now() + RESULT_DURATION_MS;
   clearInterval(resultTimer);
   const updateResultTimer = () => {
-    const seconds = Math.max(0, Math.ceil((until - performance.now()) / 1000));
-    $('result-timer').textContent = `Volvemos al inicio en ${seconds} segundos.`;
-    if (seconds === 0) $('result').close();
+    const remaining = Math.max(0, until - performance.now());
+    $('result-timer').value = remaining / 1000;
+    $('result-timer').setAttribute('aria-valuetext', `${Math.ceil(remaining / 1000)} segundos restantes`);
+    if (remaining === 0) $('result').close();
   };
   updateResultTimer();
-  resultTimer = setInterval(updateResultTimer, 250);
+  resultTimer = setInterval(updateResultTimer, 50);
 }
 async function takePhoto({ automatic = false } = {}) {
-  if (busy || switching || $('result').open || (!pendingPhoto && (!video.videoWidth || video.readyState < 2))) return;
+  if ((automatic && paused) || busy || switching || $('result').open || (!pendingPhoto && (!video.videoWidth || video.readyState < 2))) return;
   busy = true;
   presence.lock();
   $('countdown').hidden = true;
@@ -206,9 +253,13 @@ async function takePhoto({ automatic = false } = {}) {
   $('devices').disabled = true;
   try {
     if (!pendingPhoto) {
+      const controller = new AbortController();
+      if (automatic) captureController = controller;
+      try { await Promise.all([$('photo-frame').decode(), $('frame-logo').decode()]); }
+      catch { throw new Error('No se pudo cargar el marco o el logo. Recarga la página para reintentar.'); }
       $('capture-label').textContent = 'Iluminando…';
-      message('Mantén tu pose. La foto se tomará en dos segundos.');
-      const canvas = await captureWithScreenLight({ automatic });
+      message('Mantén tu pose. La foto se tomará en un segundo.');
+      const canvas = await captureWithScreenLight({ automatic, signal: controller.signal });
       pendingPhoto = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
       if (!pendingPhoto) throw new Error('No se pudo capturar la imagen.');
     }
@@ -221,11 +272,14 @@ async function takePhoto({ automatic = false } = {}) {
     $('capture-label').textContent = pendingPhoto ? 'Reintentar guardado' : 'Tomar foto';
   } finally {
     busy = false;
-    $('capture').disabled = !stream?.getVideoTracks().some(t => t.readyState === 'live');
+    captureController = undefined;
+    updateCaptureButton();
     await refreshDevices().catch(() => {});
   }
 }
 $('capture').addEventListener('click', () => takePhoto());
+$('pause').addEventListener('click', togglePause);
+$('pause-result').addEventListener('click', togglePause);
 $('devices').addEventListener('change', () => startCamera($('devices').value));
 $('retry').addEventListener('click', () => startCamera());
 $('close').addEventListener('click', () => $('result').close());
