@@ -49,3 +49,4 @@ Las pruebas de presencia comprueban espera, estabilidad, cuenta regresiva, cance
 
 Prueba manual con hardware: permitir cámara, seleccionar Logitech, dejar el encuadre vacío, entrar y comprobar la cuenta, salir antes de terminar para cancelar, volver a entrar y capturar; comprobar que no se repite mientras el QR esté visible y que, al cerrarlo o transcurrir 25 segundos, se puede tomar otra foto sin salir del encuadre. Además, comprobar el JPEG en `storage/photos`, escanear desde otro teléfono y descargar. Desconectar la webcam para comprobar el aviso y reconectarla usando «Activar cámara».
 # bodega-photobooth
+# bodega-photobooth
