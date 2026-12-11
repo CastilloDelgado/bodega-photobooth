@@ -1,0 +1,25 @@
+{
+  "name": "bodega-photobooth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env scripts/start-online.js",
+    "start:online": "node --env-file-if-exists=.env scripts/start-online.js",
+    "start:local": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.3.0",
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0"
+  }
+}

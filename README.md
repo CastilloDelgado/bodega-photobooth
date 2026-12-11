@@ -1,6 +1,6 @@
 # Bodega Photobooth
 
-Webcam a pantalla completa, selección de cámara (preferencia automática por Logitech), detección local de rostros, captura automática con cuenta regresiva e iluminación blanca de pantalla, guardado JPEG local y QR individual. Sin servicios externos ni necesidad de internet después de instalar dependencias.
+Webcam a pantalla completa, selección de cámara (preferencia automática por Logitech), detección local de rostros, captura automática con cuenta regresiva e iluminación blanca de pantalla, guardado JPEG local y QR individual. El modo de red local funciona sin internet después de instalar dependencias. El modo de descargas con datos móviles usa un túnel HTTPS y requiere internet.
 
 ## Ejecutar
 
@@ -10,6 +10,8 @@ Requiere Node.js 22.15 o posterior.
 npm install
 npm start
 ```
+
+`npm start` inicia la captura local y el túnel de descargas con datos móviles. Mantén el proceso abierto; al reiniciarlo hay que usar QR nuevos.
 
 Abre **http://localhost:3000** en la laptop y permite el acceso a la cámara. Selecciona la Logitech si no se elige automáticamente. Usa el botón «Pantalla completa» para ocultar la interfaz del navegador. No abras el archivo HTML directamente ni la IP de red para operar la cámara: el navegador requiere localhost o HTTPS.
 
@@ -21,23 +23,45 @@ La vista previa y la foto están en espejo. La vista previa llena la pantalla co
 
 La cámara permanece en «EN ESPERA» hasta detectar al menos un rostro cercano en la zona central. Tras un segundo de presencia, muestra 3, 2, 1 y activa la pantalla blanca durante al menos dos segundos antes de capturar. Si la persona se va durante la cuenta, se cancela; pérdidas de detección de hasta 700 ms se toleran. También se comprueba la presencia al terminar la iluminación. El botón «Tomar foto» sigue disponible para disparar manualmente.
 
-El resultado y el QR permanecen 25 segundos, y luego se vuelve al inicio. Al terminar ese tiempo, cerrar el resultado o pulsar «Tomar otra foto», se permite otro ciclo sin salir del encuadre: si la persona sigue enfrente durante un segundo, comienza una nueva cuenta 3, 2, 1. Si no hay nadie, permanece en espera. El análisis se pausa al ocultar la pestaña o mientras se muestra el QR; nunca se vuelve a disparar durante el guardado o si hay una captura pendiente de reintento.
+El resultado y el QR permanecen 15 segundos, y luego se vuelve al inicio automáticamente, sin necesidad de pulsar botones. El cierre de esta pantalla no elimina la foto guardada ni invalida su enlace. Al terminar ese tiempo, cerrar el resultado o pulsar «Tomar otra foto», se permite otro ciclo sin salir del encuadre: si la persona sigue enfrente durante un segundo, comienza una nueva cuenta 3, 2, 1. Si no hay nadie, permanece en espera. El análisis se pausa al ocultar la pestaña o mientras se muestra el QR; nunca se vuelve a disparar durante el guardado o si hay una captura pendiente de reintento.
 
 Se usa MediaPipe Face Detector (BlazeFace short-range), ejecutado localmente con CPU/WebAssembly. El paquete, WASM y modelo se sirven desde la laptop: el video no se envía a servicios externos. El modelo está en `public/models/blaze_face_short_range.tflite`, descargado de [MediaPipe](https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite); [documentación oficial](https://developers.google.com/edge/mediapipe/solutions/vision/face_detector?tab=Web).
 
 Se detecta presencia por el rostro; no se identifica a la persona ni se compara su identidad. Para activar el contador debe verse la cara con luz suficiente, mirando hacia la cámara. La zona y tamaño mínimo de activación se pueden ajustar en `hasNearbyFace` de `public/presence.js`; los tiempos están en `PresenceTrigger`. La detección toma una muestra cada 180 ms. Si el modelo falla, se informa y se mantiene disponible la captura manual.
 
-## Escanear desde el celular
+## Descargas con datos móviles (sin VPS)
 
-1. Conecta laptop y celular a la misma red Wi-Fi.
-2. Deja el servidor encendido. Permite conexiones entrantes a Node si macOS las solicita.
-3. Escanea el QR: abre `/f/<identificador>`, con vista de la imagen y botón de descarga.
+Las fotos se guardan en la misma carpeta local `storage/photos`. El proveedor del túnel transmite las descargas desde la laptop a los celulares; no se usa un alojamiento de fotos ni un VPS.
 
-El servidor detecta una IP de red y la muestra al arrancar. Si selecciona la interfaz equivocada, copia `.env.example` a `.env` y configura `PUBLIC_BASE_URL=http://IP-DE-LA-LAPTOP:3000`; reinicia el servidor y toma una foto nueva. Las redes de invitados con aislamiento entre dispositivos pueden impedir el acceso. Una VPN también puede interferir.
+El proveedor predeterminado es **localhost.run**: no necesitas dominio, cuenta ni comprar alojamiento. Usa el cliente OpenSSH (`ssh`), incluido en macOS. La conexión utiliza el usuario anónimo `nokey`, sin leer tus claves personales. La clave del servidor está fijada en `scripts/localhost-run-known-hosts` y su huella ED25519 se verificó contra la [documentación oficial de seguridad](https://localhost.run/docs/security). Si el proveedor cambia su clave, hay que verificar y actualizar ese archivo; no se desactiva la comprobación SSH.
+
+Detén cualquier instancia previa de la aplicación y ejecuta:
+
+```sh
+npm start
+```
+
+`npm run start:online` es un alias del mismo modo. `npm run start:local` queda disponible para pruebas sin túnel.
+
+El comando inicia un servidor de descargas en `127.0.0.1:3001`, abre el túnel y arranca el photobooth en **http://localhost:3000**. Los nuevos QR usan automáticamente la URL pública HTTPS, sin editar `.env`. La pantalla de resultados indica que se puede descargar con datos móviles. El puerto del túnel se puede cambiar con `PUBLIC_PORT`.
+
+Solo se publican las páginas individuales `/f/<id>`, sus imágenes y descargas, los estilos y el script de descarga. El túnel no sirve la pantalla de cámara, la API de carga, los modelos ni un listado de fotos. Ambos procesos escuchan solo en loopback en este modo. No apuntes otro túnel al puerto 3000, que es el servidor de captura.
+
+La dirección gratuita es temporal, puede cambiar al reiniciar el comando y también rotar tras unas horas según el proveedor; deja de funcionar al cerrar el túnel. Cuando el proveedor anuncia una nueva URL, la aplicación actualiza automáticamente los QR de las fotos nuevas. Los QR de sesiones anteriores conservan la dirección anterior y ya no funcionarán; las imágenes permanecen en el disco. Los QR locales creados antes de activar este modo tampoco cambian. La laptop, la aplicación y el túnel deben seguir encendidos y conectados a internet para descargar. Que la vista del QR se cierre a los 15 segundos no desactiva el enlace.
+
+localhost.run comparte el ancho de banda entre túneles gratuitos y rota sus dominios. Sirve para probar el flujo sin cuenta ni dominio, pero no ofrece una dirección permanente para un evento. El proveedor ofrece también subdominios estables de pago sin necesidad de comprar tu propio dominio. [Límites gratuitos](https://localhost.run/docs/free-tier) y [dominios estables](https://localhost.run/docs/custom-domains).
+
+Alternativamente, configura `TUNNEL_PROVIDER=cloudflare` en `.env` para usar Cloudflare Quick Tunnel. En ese caso instala `cloudflared` con `brew install cloudflared`, coloca el binario oficial en `.tools/cloudflared` (`.exe` en Windows) o establece `CLOUDFLARED_BIN`. En esta computadora el binario oficial ya está en `.tools` y se verificó su SHA256. La carpeta `.tools` no se incluye en Git. Los Quick Tunnels generan direcciones temporales `trycloudflare.com` sin cuenta ni dominio, y están destinados a pruebas/desarrollo sin garantía de disponibilidad. [Documentación](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+Prueba desde un celular: desactiva Wi-Fi, toma una foto nueva, escanea el QR y pulsa «Descargar foto». Mantén la terminal abierta. Ctrl+C cierra ambos servidores y el túnel. Si el cliente no conecta en 60 segundos, el comando informa el error y se detiene. Si el proceso del túnel termina inesperadamente, también se cierra la app para evitar generar QR inaccesibles.
+
+Si el proveedor rechaza la creación del túnel o agota el tiempo de espera, no se puede generar una dirección pública en ese intento. Las fotos locales permanecen intactas. Puedes reintentar más tarde o volver a la captura local con `npm run start:local`; esta última opción sigue requiriendo la misma red Wi-Fi para descargar.
+
+## Alternativa: solo red local
+
+Con `npm run start:local`, laptop y celular necesitan estar en la misma red Wi-Fi. El servidor detecta una IP de red y la muestra al arrancar; puedes establecer `PUBLIC_BASE_URL=http://IP-DE-LA-LAPTOP:3000` en `.env` si detecta otra interfaz. Las redes de invitados con aislamiento pueden impedir el acceso. Este modo no funciona con datos móviles.
 
 El QR funciona como llave: cualquiera con el enlace puede acceder a esa foto. No hay galería ni listado de archivos. Las fotos no caducan en esta versión. La descarga puede requerir confirmación; en iPhone guardar en Archivos y guardar en Fotos son acciones diferentes.
-
-Esta versión está preparada para una red local de confianza. No publicarla directamente en internet: el endpoint de carga todavía no tiene autenticación ni cuotas. Para una siguiente etapa se puede añadir un servidor público HTTPS, autenticación del photobooth y caducidad de fotos; entonces los QR funcionarían también con datos móviles. La laptop debe seguir encendida para servir archivos en la versión actual.
 
 ## Verificación
 
@@ -45,8 +69,8 @@ Esta versión está preparada para una red local de confianza. No publicarla dir
 npm test
 ```
 
-Las pruebas de presencia comprueban espera, estabilidad, cuenta regresiva, cancelación, pérdidas breves, bloqueo de repeticiones y rearme. La prueba del servidor comprueba escritura real, nombres diferentes, lectura idéntica desde disco, descarga, decodificación del QR, rutas inexistentes, ausencia de listado y rechazo de imágenes inválidas y cargas desde otra web. Usa una carpeta temporal, sin fotos de la webcam.
+La prueba de arranque online verifica ambos servidores y su cierre usando un cliente simulado, sin crear túneles reales. Las pruebas de presencia comprueban espera, estabilidad, cuenta regresiva, cancelación, pérdidas breves, bloqueo de repeticiones y rearme. La prueba del servidor comprueba escritura real, nombres diferentes, lectura idéntica desde disco, descarga, decodificación del QR, rutas inexistentes, ausencia de listado y rechazo de imágenes inválidas y cargas desde otra web. También verifica el QR HTTPS, descarga pública desde disco y bloqueo de la API y del panel en el servidor público. Usa una carpeta temporal, sin fotos de la webcam.
 
-Prueba manual con hardware: permitir cámara, seleccionar Logitech, dejar el encuadre vacío, entrar y comprobar la cuenta, salir antes de terminar para cancelar, volver a entrar y capturar; comprobar que no se repite mientras el QR esté visible y que, al cerrarlo o transcurrir 25 segundos, se puede tomar otra foto sin salir del encuadre. Además, comprobar el JPEG en `storage/photos`, escanear desde otro teléfono y descargar. Desconectar la webcam para comprobar el aviso y reconectarla usando «Activar cámara».
+Prueba manual con hardware: permitir cámara, seleccionar Logitech, dejar el encuadre vacío, entrar y comprobar la cuenta, salir antes de terminar para cancelar, volver a entrar y capturar; comprobar que no se repite mientras el QR esté visible y que, al cerrarlo o transcurrir 15 segundos, se puede tomar otra foto sin salir del encuadre. Además, comprobar el JPEG en `storage/photos`, escanear desde otro teléfono y descargar. Desconectar la webcam para comprobar el aviso y reconectarla usando «Activar cámara».
 # bodega-photobooth
 # bodega-photobooth

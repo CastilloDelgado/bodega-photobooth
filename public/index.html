@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bodega · Photobooth</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body>
+  <video id="camera" autoplay muted playsinline aria-label="Vista previa de la cámara"></video>
+  <div class="shade"></div>
+  <header><a class="brand" href="/">BODEGA<span>PHOTOBOOTH / 01</span></a><button id="fullscreen" class="secondary">Pantalla completa ↗</button></header>
+  <main class="booth">
+    <div id="welcome"><span class="eyebrow" id="presence-status" role="status">INICIANDO PHOTOBOOTH</span><h1>Todo empieza<br>con una foto.</h1><p id="status" role="status">Conectando con tu cámara…</p><button id="retry" class="secondary" hidden>Activar cámara</button></div>
+    <div class="controls"><label for="devices">CÁMARA<select id="devices" disabled><option>Buscando cámaras…</option></select></label><button id="capture" class="capture" disabled><span class="shutter" aria-hidden="true"></span><span id="capture-label">Tomar foto</span></button><p class="hint">Tu foto se guarda en esta laptop.</p></div>
+  </main>
+  <div id="countdown" class="countdown" hidden role="status" aria-live="assertive"><strong id="countdown-number">3</strong><span>PREPARA TU MEJOR POSE</span></div>
+  <div id="flash" aria-hidden="true"></div>
+  <dialog id="result" aria-labelledby="result-title"><button id="close" class="close" aria-label="Cerrar">×</button><div class="result-grid"><img id="preview" alt="Tu foto guardada"><div class="result-info"><span class="eyebrow">LISTO. ESTE MOMENTO ES TUYO.</span><h2 id="result-title">Llévatela contigo.</h2><p>Escanea el QR para ver y descargar tu foto.</p><img id="qr" alt="Código QR para abrir tu foto"><a id="photo-link" target="_blank" rel="noopener">Abrir foto ↗</a><p id="sharing-note" class="network-note">Por ahora, conecta tu celular a la misma red Wi-Fi que esta laptop.</p><p id="result-timer">Volvemos al inicio en 15 segundos.</p><button id="again" class="capture">Tomar otra foto</button></div></div></dialog>
+</body></html>
