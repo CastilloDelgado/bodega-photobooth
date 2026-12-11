@@ -7,12 +7,12 @@ import { createApp, createPublicApp } from '../server.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const localBinary = resolve(root, '.tools', process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
 const binary = process.env.CLOUDFLARED_BIN || (existsSync(localBinary) ? localBinary : 'cloudflared');
-const knownHostsPath = resolve(root, 'scripts/localhost-run-known-hosts');
 const sshBinary = process.env.SSH_BIN || 'ssh';
 const port = Number(process.env.PORT || 3000);
 const publicPort = Number(process.env.PUBLIC_PORT || 3001);
 const provider = process.env.TUNNEL_PROVIDER || 'localhost-run';
-if (!['localhost-run', 'cloudflare'].includes(provider)) throw new Error('TUNNEL_PROVIDER debe ser localhost-run o cloudflare.');
+if (!['localhost-run', 'cloudflare', 'pinggy'].includes(provider)) throw new Error('TUNNEL_PROVIDER debe ser localhost-run, cloudflare o pinggy.');
+const knownHostsPath = resolve(root, provider === 'pinggy' ? 'scripts/pinggy-known-hosts' : 'scripts/localhost-run-known-hosts');
 if (![port, publicPort].every(p => Number.isInteger(p) && p > 0 && p <= 65535) || port === publicPort) {
   throw new Error('PORT y PUBLIC_PORT deben ser puertos válidos y diferentes.');
 }
@@ -62,20 +62,22 @@ async function startTunnel() {
     const command = provider === 'cloudflare' ? binary : sshBinary;
     const args = provider === 'cloudflare'
       ? ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', `http://127.0.0.1:${publicPort}`]
-      : ['-F', process.platform === 'win32' ? 'NUL' : '/dev/null', '-T',
+      : ['-F', process.platform === 'win32' ? 'NUL' : '/dev/null', '-T', ...(provider === 'pinggy' ? ['-p', '443'] : []),
         '-o', 'BatchMode=yes', '-o', 'IdentityFile=none', '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none',
         '-o', `UserKnownHostsFile=${knownHostsPath}`,
         '-o', `GlobalKnownHostsFile=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`,
-        '-o', 'StrictHostKeyChecking=yes', '-o', 'HostKeyAlgorithms=ssh-ed25519',
+        '-o', 'StrictHostKeyChecking=yes', '-o', provider === 'pinggy' ? 'HostKeyAlgorithms=rsa-sha2-512,rsa-sha2-256' : 'HostKeyAlgorithms=ssh-ed25519',
         '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3',
         '-o', 'ExitOnForwardFailure=yes', '-o', 'ConnectTimeout=15',
-        '-R', `80:127.0.0.1:${publicPort}`, 'nokey@localhost.run', '--', '--output', 'json'];
+        '-R', `${provider === 'pinggy' ? '0' : '80'}:127.0.0.1:${publicPort}`,
+        ...(provider === 'pinggy' ? ['a@free.pinggy.io'] : ['nokey@localhost.run', '--', '--output', 'json'])];
     child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const onLog = chunk => {
       const combined = lastLogs + chunk.toString().replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\\u001b\[[0-?]*[ -/]*[@-~]/g, '');
       const matches = [...combined.matchAll(provider === 'cloudflare'
         ? /https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/g
-        : /https:\/\/(?:[a-z0-9-]+\.)+(?:lhr\.life|lhr\.rocks|localhost\.run)\b/g)];
+        : provider === 'pinggy' ? /https:\/\/[a-z0-9-]+\.free\.pinggy\.net\b/g
+          : /https:\/\/(?:[a-z0-9-]+\.)+(?:lhr\.life|lhr\.rocks|localhost\.run)\b/g)];
       lastLogs = combined.slice(-6000);
       const currentUrl = matches.filter(match => match[0] !== 'https://admin.localhost.run').at(-1)?.[0];
       if (currentUrl && currentUrl !== url) {
@@ -86,13 +88,13 @@ async function startTunnel() {
           console.log(`La dirección pública cambió. Los nuevos QR usarán: ${url}`);
         }
       }
-      if (provider === 'localhost-run' ? Boolean(url) : lastLogs.includes('Registered tunnel connection')) connected = true;
+      if (provider !== 'cloudflare' ? Boolean(url) : lastLogs.includes('Registered tunnel connection')) connected = true;
       check();
     };
     child.stdout.on('data', onLog);
     child.stderr.on('data', onLog);
     child.once('error', error => fail(new Error(error.code === 'ENOENT'
-      ? (provider === 'cloudflare' ? 'Falta cloudflared. En macOS instala con brew install cloudflared, o configura CLOUDFLARED_BIN.' : 'Falta el cliente OpenSSH (ssh). Instálalo para utilizar localhost.run.')
+      ? (provider === 'cloudflare' ? 'Falta cloudflared. En macOS instala con brew install cloudflared, o configura CLOUDFLARED_BIN.' : 'Falta el cliente OpenSSH (ssh). Instálalo para utilizar el proveedor seleccionado.')
       : error.message)));
     child.once('exit', code => {
       if (stopping) {
@@ -120,6 +122,7 @@ try {
     captureApp.locals.publicBaseUrl = latestPublicUrl || publicBaseUrl;
     await listen(captureApp, port);
     console.log(`\nPhotobooth: http://localhost:${port}\nDescargas con datos móviles: ${publicBaseUrl}\nFotos locales: ${resolve(root, 'storage/photos')}\n\nLa dirección es temporal: al reiniciar este comando cambiará.\nMantén esta terminal y la laptop encendidas y con internet.\nCtrl+C detiene la aplicación y el túnel.\n`);
+    if (provider === 'pinggy') console.log('Pinggy gratuito: el túnel termina a los 60 minutos y puede mostrar una confirmación al visitante.\n');
   }
 } catch (error) {
   console.error(error.code === 'EADDRINUSE' ? `El puerto ${error.port || port} está ocupado. Detén la instancia anterior antes de iniciar el modo online.` : error.message);

@@ -14,15 +14,17 @@ async function freePort() {
   return port;
 }
 
-test('el comando online arranca ambos servidores con la URL del túnel y los cierra al salir', { skip: process.platform === 'win32' }, async t => {
+for (const provider of ['localhost-run', 'pinggy']) {
+const publicUrl = provider === 'pinggy' ? 'https://test-session.free.pinggy.net' : 'https://test-session.app.lhr.life';
+test(`el modo online ${provider} arranca ambos servidores y los cierra al salir`, { skip: process.platform === 'win32' }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'bodega-online-'));
   const fakeClient = join(dir, 'ssh-test');
   // Doble de prueba: no realiza conexiones SSH ni publica archivos.
-  await writeFile(fakeClient, `#!${process.execPath}\nprocess.stdout.write('test-session.app.lhr.life tunneled with tls termination, https://test-session.app.lhr.life\\n' + '\\x1b[0m \\x1b[7m '.repeat(3000));\nsetInterval(() => {}, 1000);\nprocess.on('SIGTERM', () => process.exit(0));\n`, { mode: 0o700 });
+  await writeFile(fakeClient, `#!${process.execPath}\nprocess.stdout.write('https://ignored.run.pinggy-free.link\\n${publicUrl}\\n' + '\\x1b[0m \\x1b[7m '.repeat(3000));\nsetInterval(() => {}, 1000);\nprocess.on('SIGTERM', () => process.exit(0));\n`, { mode: 0o700 });
   const port = await freePort();
   let publicPort = await freePort();
   while (publicPort === port) publicPort = await freePort();
-  const child = spawn(process.execPath, ['scripts/start-online.js'], { cwd: resolve('.'), env: { ...process.env, PORT: String(port), PUBLIC_PORT: String(publicPort), TUNNEL_PROVIDER: 'localhost-run', SSH_BIN: fakeClient }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['scripts/start-online.js'], { cwd: resolve('.'), env: { ...process.env, PORT: String(port), PUBLIC_PORT: String(publicPort), TUNNEL_PROVIDER: provider, SSH_BIN: fakeClient }, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = new Promise(resolve => child.once('exit', resolve));
   t.after(async () => { child.kill('SIGTERM'); await exited; await rm(dir, { recursive: true, force: true }); });
   let logs = '';
@@ -33,7 +35,7 @@ test('el comando online arranca ambos servidores con la URL del túnel y los cie
     child.once('exit', code => { clearTimeout(timeout); reject(new Error(`Salida prematura ${code}: ${logs}`)); });
   });
   const config = await (await fetch(`http://127.0.0.1:${port}/api/config`)).json();
-  assert.equal(config.publicBaseUrl, 'https://test-session.app.lhr.life');
+  assert.equal(config.publicBaseUrl, publicUrl);
   assert.equal(config.accessMode, 'internet');
   assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
   assert.equal((await fetch(`http://127.0.0.1:${publicPort}/health`)).status, 204);
@@ -43,3 +45,5 @@ test('el comando online arranca ambos servidores con la URL del túnel y los cie
   await assert.rejects(fetch(`http://127.0.0.1:${port}/health`));
   await assert.rejects(fetch(`http://127.0.0.1:${publicPort}/health`));
 });
+
+}

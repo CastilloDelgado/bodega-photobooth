@@ -23,7 +23,7 @@ test('el QR público sirve la foto local y el túnel no expone cámara, carga ni
   const localApp = await createApp({ photoDir, publicBaseUrl: 'https://photos.example', publicAccess: true });
   const local = await listen(localApp);
   const external = await listen(await createPublicApp({ photoDir }));
-  const photo = await sharp({ create: { width: 80, height: 60, channels: 3, background: '#ddfa74' } }).jpeg().toBuffer();
+  const photo = await sharp({ create: { width: 1280, height: 720, channels: 3, background: '#ddfa74' } }).jpeg().toBuffer();
   const uploaded = await fetch(`${local}/api/photos`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: photo });
   assert.equal(uploaded.status, 201);
   const saved = await uploaded.json();
@@ -36,6 +36,15 @@ test('el QR público sirve la foto local y el túnel no expone cámara, carga ni
   assert.equal(download.status, 200);
   assert.match(download.headers.get('content-disposition'), /^attachment;/);
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), await readFile(join(photoDir, saved.filename)));
+  const previewResponse = await fetch(`${external}${saved.imageUrl}?preview=1`);
+  assert.equal(previewResponse.status, 200);
+  const preview = Buffer.from(await previewResponse.arrayBuffer());
+  const previewInfo = await sharp(preview).metadata();
+  assert.equal(previewInfo.width, 640);
+  assert.equal(previewInfo.height, 360);
+  assert.ok(preview.length < (await readFile(join(photoDir, saved.filename))).length);
+  assert.equal((await sharp(await readFile(join(photoDir, saved.filename))).metadata()).width, 1280);
+  assert.equal((await fetch(`${external}/photos/${'0'.repeat(32)}.jpg?preview=1`)).status, 404);
   for (const path of ['/', '/index.html', '/app.js', '/api/config', '/api/photos', '/photos/', '/storage/photos/', '/server.js', '/.env', '/models/blaze_face_short_range.tflite', '/vendor/mediapipe/vision_bundle.mjs', '/photos/../api/config', `/f/${'0'.repeat(32)}`]) {
     assert.equal((await fetch(`${external}${path}`)).status, 404, path);
   }

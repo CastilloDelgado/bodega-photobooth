@@ -74,7 +74,7 @@ export async function createApp({ photoDir = resolve(root, 'storage/photos'), pu
     catch { return res.status(404).send('Foto no encontrada.'); }
     res.sendFile(resolve(root, 'public/photo.html'), err => { if (err) next(err); });
   });
-  app.get('/photos/:filename', (req, res, next) => {
+  app.get('/photos/:filename', async (req, res, next) => {
     const id = req.params.filename.replace(/\.jpg$/, '');
     if (!validId.test(id) || req.params.filename !== `${id}.jpg`) return res.status(404).send('Foto no encontrada.');
     const file = resolve(photoDir, `${id}.jpg`);
@@ -85,7 +85,17 @@ export async function createApp({ photoDir = resolve(root, 'storage/photos'), pu
       }
     };
     if (req.query.download === '1') res.download(file, `bodega-${id}.jpg`, done);
-    else res.sendFile(file, done);
+    else if (req.query.preview === '1') {
+      try {
+        const preview = await sharp(file, { limitInputPixels: 24000000 })
+          .resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 72, mozjpeg: true }).toBuffer();
+        res.type('image/jpeg').send(preview);
+      } catch (error) {
+        if (error.code === 'ENOENT' || /Input file is missing/.test(error.message)) res.status(404).send('Foto no encontrada.');
+        else next(error);
+      }
+    } else res.sendFile(file, done);
   });
   app.get('/vendor/mediapipe/vision_bundle.mjs', (req, res) => res.sendFile(resolve(root, 'node_modules/@mediapipe/tasks-vision/vision_bundle.mjs')));
   app.use('/vendor/mediapipe/wasm', express.static(resolve(root, 'node_modules/@mediapipe/tasks-vision/wasm'), { index: false }));

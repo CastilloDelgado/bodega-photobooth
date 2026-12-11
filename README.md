@@ -4,6 +4,8 @@ Webcam a pantalla completa, selección de cámara (preferencia automática por L
 
 ## Ejecutar
 
+En esta computadora, `.env` selecciona **Pinggy en modalidad de prueba**: es el proveedor que descargó la imagen sintética de 580 KB en aproximadamente 0,9 s. Su plan gratuito termina la conexión a los **60 minutos**; para operar un evento sin esa interrupción hay que usar una modalidad sin ese límite. El cambio se puede revertir con `TUNNEL_PROVIDER=localhost-run` o `cloudflare`.
+
 Requiere Node.js 22.15 o posterior.
 
 ```sh
@@ -31,7 +33,7 @@ Se detecta presencia por el rostro; no se identifica a la persona ni se compara 
 
 ## Descargas con datos móviles (sin VPS)
 
-Las fotos se guardan en la misma carpeta local `storage/photos`. El proveedor del túnel transmite las descargas desde la laptop a los celulares; no se usa un alojamiento de fotos ni un VPS.
+Las fotos se guardan en la misma carpeta local `storage/photos`. La página del celular carga una vista previa JPEG de hasta 640 píxeles para mostrarla con menos transferencia; el botón descarga el archivo original intacto. El proveedor del túnel transmite las descargas desde la laptop a los celulares; no se usa un alojamiento de fotos ni un VPS.
 
 El proveedor predeterminado es **localhost.run**: no necesitas dominio, cuenta ni comprar alojamiento. Usa el cliente OpenSSH (`ssh`), incluido en macOS. La conexión utiliza el usuario anónimo `nokey`, sin leer tus claves personales. La clave del servidor está fijada en `scripts/localhost-run-known-hosts` y su huella ED25519 se verificó contra la [documentación oficial de seguridad](https://localhost.run/docs/security). Si el proveedor cambia su clave, hay que verificar y actualizar ese archivo; no se desactiva la comprobación SSH.
 
@@ -52,6 +54,8 @@ La dirección gratuita es temporal, puede cambiar al reiniciar el comando y tamb
 localhost.run comparte el ancho de banda entre túneles gratuitos y rota sus dominios. Sirve para probar el flujo sin cuenta ni dominio, pero no ofrece una dirección permanente para un evento. El proveedor ofrece también subdominios estables de pago sin necesidad de comprar tu propio dominio. [Límites gratuitos](https://localhost.run/docs/free-tier) y [dominios estables](https://localhost.run/docs/custom-domains).
 
 Alternativamente, configura `TUNNEL_PROVIDER=cloudflare` en `.env` para usar Cloudflare Quick Tunnel. En ese caso instala `cloudflared` con `brew install cloudflared`, coloca el binario oficial en `.tools/cloudflared` (`.exe` en Windows) o establece `CLOUDFLARED_BIN`. En esta computadora el binario oficial ya está en `.tools` y se verificó su SHA256. La carpeta `.tools` no se incluye en Git. Los Quick Tunnels generan direcciones temporales `trycloudflare.com` sin cuenta ni dominio, y están destinados a pruebas/desarrollo sin garantía de disponibilidad. [Documentación](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+También está disponible `TUNNEL_PROVIDER=pinggy` en `.env`. No requiere cuenta ni dominio en su modalidad de prueba. La clave RSA está fijada y verificada en `scripts/pinggy-known-hosts`. El plan gratuito termina la conexión a los **60 minutos** y muestra una confirmación inicial al visitante; no está pensado para dejar una cabina operando toda la noche sin supervisión. El programa avisa de ese límite al arrancar. [Límite oficial](https://pinggy.io/) y [confirmación del navegador](https://pinggy.io/docs/http_tunnels/screening/).
 
 Prueba desde un celular: desactiva Wi-Fi, toma una foto nueva, escanea el QR y pulsa «Descargar foto». Mantén la terminal abierta. Ctrl+C cierra ambos servidores y el túnel. Si el cliente no conecta en 60 segundos, el comando informa el error y se detiene. Si el proceso del túnel termina inesperadamente, también se cierra la app para evitar generar QR inaccesibles.
 
