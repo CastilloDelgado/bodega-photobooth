@@ -34,8 +34,9 @@ function setup() {
   const track = { readyState: 'live', getSettings: () => ({ deviceId: 'test' }) };
   const context = vm.createContext({
     PresenceTrigger, hasNearbyFaceInFrame, AbortController, console,
+    prepareDetectionFrame: video => ({ width: video.videoWidth, height: video.videoHeight }),
     performance: { now: () => state.now },
-    document: { getElementById: element, body: { classList: classes() }, hidden: false, addEventListener() {} },
+    document: { getElementById: element, createElement: () => ({}), body: { classList: classes() }, hidden: false, addEventListener() {} },
     window: { addEventListener() {} }, navigator: { mediaDevices: { addEventListener() {}, enumerateDevices: async () => [] } },
     Option: class {}, requestAnimationFrame: callback => callback(),
     setTimeout: (callback, ms) => { const id = ++state.nextTimer; timers.set(id, { callback, ms }); return id; },

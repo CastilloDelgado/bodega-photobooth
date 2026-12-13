@@ -5,6 +5,6 @@ export async function createDetector() {
   return FaceDetector.createFromOptions(files, {
     baseOptions: { modelAssetPath: '/models/blaze_face_short_range.tflite', delegate: 'CPU' },
     runningMode: 'VIDEO',
-    minDetectionConfidence: 0.65,
+    minDetectionConfidence: 0.5,
   });
 }

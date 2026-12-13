@@ -1,5 +1,5 @@
 import { PresenceTrigger } from './presence.js';
-import { drawFramedPhoto, hasNearbyFaceInFrame } from './photo-frame.js';
+import { drawFramedPhoto, hasNearbyFaceInFrame, prepareDetectionFrame } from './photo-frame.js';
 
 const $ = id => document.getElementById(id);
 const video = $('camera');
@@ -17,6 +17,7 @@ let detector;
 let detectorLoading;
 let detectorFailed = false;
 let detectionTimer;
+let detectionCanvas;
 let resultTimer;
 let lastFrameTime = -1;
 let lastPresenceAt = -Infinity;
@@ -112,8 +113,10 @@ function detectionLoop() {
     if (video.currentTime !== lastFrameTime) {
       lastFrameTime = video.currentTime;
       try {
-        const result = detector.detectForVideo(video, now);
-        const present = hasNearbyFaceInFrame(result.detections, video.videoWidth, video.videoHeight);
+        detectionCanvas ||= document.createElement('canvas');
+        const input = prepareDetectionFrame(video, detectionCanvas);
+        const result = detector.detectForVideo(input, now);
+        const present = hasNearbyFaceInFrame(result.detections, input.width, input.height);
         if (present) lastPresenceAt = now;
         // Seguir detectando durante el blanco, sin iniciar otra captura.
         if (!busy) {

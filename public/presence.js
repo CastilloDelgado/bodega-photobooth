@@ -1,6 +1,6 @@
 // Temporización independiente de la cámara para evitar disparos por detecciones fugaces.
 export class PresenceTrigger {
-  constructor({ settleMs = 1000, countdownMs = 3000, lostGraceMs = 700, clearMs = 1500 } = {}) {
+  constructor({ settleMs = 1000, countdownMs = 3000, lostGraceMs = 1200, clearMs = 1500 } = {}) {
     Object.assign(this, { settleMs, countdownMs, lostGraceMs, clearMs });
     this.reset();
   }
@@ -43,7 +43,7 @@ export function hasNearbyFace(detections, width, height) {
     if (!box || width <= 0 || height <= 0) return false;
     const x = (box.originX + box.width / 2) / width;
     const y = (box.originY + box.height / 2) / height;
-    // Ignorar caras pequeñas al fondo o en los extremos del encuadre.
-    return box.height / height >= 0.12 && box.width / width >= 0.05 && x >= 0.15 && x <= 0.85 && y >= 0.08 && y <= 0.85;
+    // Admitir personas más atrás; seguir descartando rostros diminutos o fuera de zona.
+    return box.height / height >= 0.04 && box.width / width >= 0.018 && x >= 0.15 && x <= 0.85 && y >= 0.08 && y <= 0.85;
   });
 }

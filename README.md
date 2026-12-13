@@ -23,6 +23,8 @@ Al tomar la foto, el servidor confirma la escritura en `storage/photos/<identifi
 
 La vista previa y el JPEG usan el marco vertical de rosas en **1080 × 1920**. La cámara se recorta al centro para llenar ese formato, con el mismo encuadre en la vista previa y la foto guardada. Solo la cámara está en espejo: el diseño y el texto del marco conservan su orientación. El PNG transparente está en `public/frames/marco-rosas.png`, exportado del PSD proporcionado; se incorpora al JPEG antes de guardarlo, de modo que también aparece en la descarga por QR. La detección de presencia usa el encuadre vertical visible.
 
+La cámara, el análisis de rostros y la foto guardada aclaran las sombras mediante una curva gamma de 0,75, conservando los extremos blanco y negro. La corrección se aplica antes del marco y del logo, de modo que sus colores no cambian. Esto mejora una imagen oscura, pero la distancia y la iluminación del lugar siguen influyendo en el resultado.
+
 Al pulsar «Tomar foto», la pantalla se ilumina de blanco durante un segundo para permitir que la webcam ajuste su exposición. El control de pausa sigue accesible durante la iluminación. La captura usa un fotograma nuevo mientras la pantalla sigue blanca; después se restaura la vista previa. Activa pantalla completa y ajusta manualmente el brillo del monitor para aprovechar su iluminación. El resultado depende del brillo, la distancia y la luz del lugar.
 
 ## Pausar las fotos automáticas
@@ -33,13 +35,13 @@ Pulsa «Reanudar automático» para volver a empezar con una detección y cuenta
 
 ## Captura automática
 
-La cámara permanece en «EN ESPERA» hasta detectar al menos un rostro cercano en la zona central. Tras un segundo de presencia, muestra 3, 2, 1 y activa la pantalla blanca durante un segundo antes de capturar. Si la persona se va durante la cuenta, se cancela; pérdidas de detección de hasta 700 ms se toleran. También se comprueba la presencia al terminar la iluminación. El botón «Tomar foto» sigue disponible para disparar manualmente.
+La cámara espera hasta detectar al menos un rostro en la zona central del encuadre vertical. Se admiten rostros desde un 4 % de la altura visible (antes, 6 %), para iniciar la cuenta con personas más alejadas. Tras un segundo de presencia, muestra 3, 2, 1 y activa la pantalla blanca durante un segundo antes de capturar. Si la persona se va durante la cuenta, se cancela; pérdidas de detección de hasta 1200 ms se toleran. También se comprueba la presencia al terminar la iluminación. El botón de captura sigue disponible para disparar manualmente.
 
 El resultado y el QR permanecen 15 segundos, y luego se vuelve al inicio automáticamente, sin necesidad de pulsar botones. El cierre de esta pantalla no elimina la foto guardada ni invalida su enlace. Al terminar ese tiempo, cerrar el resultado o pulsar «Tomar otra foto», se permite otro ciclo sin salir del encuadre: si la persona sigue enfrente durante un segundo, comienza una nueva cuenta 3, 2, 1. Si no hay nadie, permanece en espera. El análisis se pausa al ocultar la pestaña o mientras se muestra el QR; nunca se vuelve a disparar durante el guardado o si hay una captura pendiente de reintento.
 
 Se usa MediaPipe Face Detector (BlazeFace short-range), ejecutado localmente con CPU/WebAssembly. El paquete, WASM y modelo se sirven desde la laptop: el video no se envía a servicios externos. El modelo está en `public/models/blaze_face_short_range.tflite`, descargado de [MediaPipe](https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite); [documentación oficial](https://developers.google.com/edge/mediapipe/solutions/vision/face_detector?tab=Web).
 
-Se detecta presencia por el rostro; no se identifica a la persona ni se compara su identidad. Para activar el contador debe verse la cara con luz suficiente, mirando hacia la cámara. La zona y tamaño mínimo de activación se pueden ajustar en `hasNearbyFace` de `public/presence.js`; los tiempos están en `PresenceTrigger`. La detección toma una muestra cada 180 ms. Si el modelo falla, se informa y se mantiene disponible la captura manual.
+Se detecta presencia por el rostro; no se identifica a la persona ni se compara su identidad. Para activar el contador debe verse la cara con luz suficiente, mirando hacia la cámara. El detector recibe el recorte vertical aclarado a 256 × 455 píxeles, en lugar del video horizontal completo, con confianza mínima de 0,5. La zona y tamaño mínimo de activación se pueden ajustar en `hasNearbyFace` de `public/presence.js`; los tiempos están en `PresenceTrigger`. La detección toma una muestra cada 180 ms. Si el modelo falla, se informa y se mantiene disponible la captura manual.
 
 ## Descargas con datos móviles (sin VPS)
 

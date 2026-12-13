@@ -11,6 +11,15 @@
 </head>
 <body>
   <svg class="icon-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="camera-exposure" color-interpolation-filters="sRGB">
+        <feComponentTransfer>
+          <feFuncR type="gamma" amplitude="1" exponent="0.75" offset="0"/>
+          <feFuncG type="gamma" amplitude="1" exponent="0.75" offset="0"/>
+          <feFuncB type="gamma" amplitude="1" exponent="0.75" offset="0"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M9 4h6l2 3h3a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1h3z"/><circle cx="12" cy="13" r="4"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
